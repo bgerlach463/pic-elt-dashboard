@@ -1,0 +1,52 @@
+name: Publish dashboard
+
+# Builds the site and publishes it to the gh-pages branch (the branch GitHub
+# Pages already serves) whenever the data or the site's code changes on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "vite.config.js"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-dashboard
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Check actuals.json is valid
+        run: node -e "const d=require('./src/data/actuals.json'); if(!Array.isArray(d.months)||!d.months.length) throw new Error('months missing'); console.log('Months:', d.months.map(m=>m.month).join(', '), '| lastUpdated', d.lastUpdated)"
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - run: touch dist/.nojekyll
+
+      - name: Publish to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          npx gh-pages -d dist --dotfiles \
+            -m "Publish from ${GITHUB_SHA::7}" \
+            -r "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
